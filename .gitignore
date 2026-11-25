@@ -1,0 +1,14 @@
+# proxy credentials: never commit
+proxies*.txt
+!proxies.example.txt
+
+# collected data and test output
+out/
+test_*/
+
+# local scratch
+zillow_search_test.py
+__pycache__/
+*.pyc
+.venv/
+.vscode/
