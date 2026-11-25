@@ -1,11 +1,48 @@
-# Zillow Active Listings Collector
+# USA Scraper: Zillow Active Listings
 
 Collects every **active** Zillow listing (for sale and for rent) in a US state from the site's
 search map, with rotating proxies, automatic resume and a built-in coverage check.
 
-It is written for the case where you need the listings that are on the market *now*.
-Sitemap-based URL lists contain every home in the country, most of them off-market, so a scraper
-fed from them spends most of its requests and proxy bandwidth on pages that are not listings.
+## The problem
+
+The project needed the homes that are on the market *now*. The existing scraper took its URLs
+from Zillow's sitemaps, and after weeks of scraping the results looked large but were mostly useless:
+
+- A sitemap lists **every home in the country**, whether or not it is for sale or rent.
+- About nine out of ten scraped pages were off-market homes with no listing on them.
+- Only a few percent of the real active market had been covered.
+- Most of the paid proxy bandwidth had gone to pages nobody needed.
+
+The scraper itself worked. The mistake was upstream, in where the URLs came from.
+
+## What I found
+
+1. **Search only returns active listings.** Zillow's map search shows homes that are for sale or
+   for rent, so off-market homes cannot enter the list in the first place.
+2. **One search request returns up to about 500 listings**, each with URL, status, price,
+   address, beds, baths, area and coordinates. A detail page returns one.
+3. **Every search response includes the total for the requested area.** That number tells the
+   collector when an area is too big for one request, and it gives a ground truth to check
+   coverage against.
+4. **One IP is blocked after roughly 100 search requests**, even with a few seconds between them.
+   The block is on the IP, not the session, so cookies do not help and proxies are required.
+5. **Part of the "USA" proxy pool was not in the USA.** Checking the exit country of each proxy
+   showed that 20 of 58 exited from other countries and 3 did not answer. Only US exits are used.
+6. **Zillow counts buildings differently per category.** For rentals its total counts every unit
+   in a building; for sales a building counts once. Coverage has to be measured accordingly.
+
+## The solution
+
+Split the map only where it has to be split:
+
+1. Ask for the whole state's bounding box.
+2. If the box holds more than 500 listings, split it into four and ask again for each part.
+3. When a box holds 500 or fewer, save everything it returned.
+
+Dense cities end up as many small boxes and empty countryside is covered by a few large ones,
+so there are no county, zip-code or price-range lists to build or maintain. The requests are
+spread over the proxies so that no IP comes near the limit, and progress is saved after every
+box so a run can be stopped and continued.
 
 ## Results
 
@@ -16,24 +53,8 @@ Delaware, run through rotating proxies:
 | For sale | 4,957 | 4,959 | 99.96% | 57 |
 | For rent | 2,980 units | 2,980 | 100% | 38 |
 
-No duplicates, no off-market homes, about 7 minutes for the whole state.
-
-## How it works
-
-Zillow's map search returns at most about 500 listings per request, together with the total
-number of listings inside the requested area. The collector uses that total to split the map
-only where it has to:
-
-1. Ask for the whole state's bounding box.
-2. If the box holds more than 500 listings, split it into four and ask again for each part.
-3. When a box holds 500 or fewer, save everything it returned.
-
-Dense cities end up as many small boxes and empty countryside is covered by a few large ones,
-so there are no county, zip-code or price-range lists to maintain. One request returns around
-100 listings on average, each with URL, status, price, address, beds, baths, area and coordinates.
-
-Because Zillow reports its own total for the state, the collector can state its coverage for
-every run instead of assuming it.
+No duplicates, no off-market homes, about 7 minutes for the whole state. One request returned
+around 100 listings on average, against one listing per request for detail-page scraping.
 
 ## Features
 
@@ -55,8 +76,7 @@ python zillow_collect.py CA TX FL NY --proxies proxies.txt
 ```
 
 `proxies.txt` has one proxy per line in the form `ip:port:user:pass` (see `proxies.example.txt`).
-Without `--proxies` the script uses the machine's own IP, which Zillow blocks after roughly 100
-search requests.
+Without `--proxies` the script uses the machine's own IP, which gets blocked quickly.
 
 ## Output
 
