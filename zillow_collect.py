@@ -162,7 +162,7 @@ def collect(pool, st, cat, info):
     with data_file.open("a", encoding="utf-8") as f:
         while job["todo"]:
             box = job["todo"][-1]
-            total, results = search(pool, box, cat)
+            total, results = search(pool, box, cat, info["region"])   # only this state, not its neighbours
             job["todo"].pop()
             if total > CAP and box["east"] - box["west"] > 1e-4:
                 job["todo"] += split(box)
